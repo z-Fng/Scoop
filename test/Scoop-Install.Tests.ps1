@@ -217,12 +217,41 @@ Describe 'link_app' -Tag 'Scoop' {
     It 'should link through current and persist the version' {
         link_app ([PSCustomObject]@{}) $current $version '/fake/persist' $false '64bit'
 
-        Should-Invoke New-ShimFromManifest -Times 1 -ParameterFilter { $dir -eq $current }
-        Should-Invoke create_startmenu_shortcuts -Times 1 -ParameterFilter { $dir -eq $current }
+        Should-Invoke New-ShimFromManifest -Times 1 -ParameterFilter { $Dir -eq $current -and $OriginalDir -eq $version -and $PersistDir -eq '/fake/persist' }
+        Should-Invoke create_startmenu_shortcuts -Times 1 -ParameterFilter { $dir -eq $current -and $original_dir -eq $version -and $persist_dir -eq '/fake/persist' }
         Should-Invoke install_psmodule -Times 1 -ParameterFilter { $dir -eq $current }
         Should-Invoke env_add_path -Times 1 -ParameterFilter { $dir -eq $current }
         Should-Invoke unlink_persist_data -Times 1 -ParameterFilter { $dir -eq $version }
         Should-Invoke persist_data -Times 1 -ParameterFilter { $original_dir -eq $version }
+    }
+}
+
+Describe 'create_startmenu_shortcuts' -Tag 'Scoop', 'Windows' {
+    BeforeAll {
+        $current = Join-Path $TestDrive 'shortcut-current'
+        $version = Join-Path $TestDrive 'shortcut-1.0'
+        $null = [IO.Directory]::CreateDirectory($current)
+        $null = [IO.Directory]::CreateDirectory($version)
+        'app.exe', 'app.ico' | ForEach-Object {
+            [IO.File]::WriteAllText("$current\$_", '')
+            [IO.File]::WriteAllText("$version\$_", '')
+        }
+    }
+
+    It 'links a target with the $original_dir prefix to the version directory' {
+        Mock startmenu_shortcut {}
+
+        create_startmenu_shortcuts @{ shortcuts = @(, @('$original_dir\app.exe', 'App', '$original_dir $persist_dir', 'app.ico')) } $current $false $null $version 'C:\persist'
+
+        Should-Invoke startmenu_shortcut -Times 1 -ParameterFilter { $target.FullName -eq "$version\app.exe" -and $icon.FullName -eq "$current\app.ico" -and $arguments -eq "$version C:\persist" }
+    }
+
+    It 'keeps linking other targets through the given directory' {
+        Mock startmenu_shortcut {}
+
+        create_startmenu_shortcuts @{ shortcuts = @(, @('app.exe', 'App')) } $current $false $null $version
+
+        Should-Invoke startmenu_shortcut -Times 1 -ParameterFilter { $target.FullName -eq "$current\app.exe" }
     }
 }
 

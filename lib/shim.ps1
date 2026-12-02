@@ -510,7 +510,8 @@ function Get-ShimDefinition($Item) {
     return $Item, (strip_ext (fname $Item)), $null
 }
 
-function New-ShimFromManifest($Manifest, $Dir, $Global, $Arch) {
+function New-ShimFromManifest($Manifest, $Dir, $Global, $Arch, $OriginalDir, $PersistDir) {
+    if (!$OriginalDir) { $OriginalDir = $Dir }
     $shims = @(arch_specific 'bin' $Manifest $Arch | Where-Object { $_ -ne $null })
     if (!$shims) { return }
     # the source is checked before the shims are created, so a bad one warns once
@@ -518,19 +519,20 @@ function New-ShimFromManifest($Manifest, $Dir, $Global, $Arch) {
     $shims | ForEach-Object {
         $target, $name, $arg = Get-ShimDefinition $_
         Write-Output "Creating shim for '$name'."
+        $target = substitute $target @{ '$original_dir' = $OriginalDir }
 
         if (Test-Path -LiteralPath "$Dir\$target" -PathType leaf) {
             $bin = "$Dir\$target"
         } elseif (Test-Path -LiteralPath $target -PathType leaf) {
             $bin = $target
-        } elseif ($original_dir -and (Test-Path -LiteralPath "$original_dir\$target" -PathType leaf)) {
-            $bin = "$original_dir\$target"
+        } elseif (Test-Path -LiteralPath "$OriginalDir\$target" -PathType leaf) {
+            $bin = "$OriginalDir\$target"
         } else {
             $bin = (Get-CommandLiteral $target @('Application', 'ExternalScript')).Source
         }
         if (!$bin) { abort "Can't shim '$target': File doesn't exist." }
 
-        New-Shim $bin $Global $name (substitute $arg @{ '$dir' = $Dir; '$original_dir' = $original_dir; '$persist_dir' = $persist_dir })
+        New-Shim $bin $Global $name (substitute $arg @{ '$dir' = $Dir; '$original_dir' = $OriginalDir; '$persist_dir' = $PersistDir })
     }
 }
 

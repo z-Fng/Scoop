@@ -251,7 +251,7 @@ if ($binaries) {
         if ($_ -is [System.Array]) {
             $binary_output += "$($_[1]).$($_[0].Split('.')[-1])"
         } else {
-            $binary_output += $_
+            $binary_output += ($_ -replace '^\$original_dir[\\/]')
         }
     }
     $item.Binaries = $binary_output -join ' | '

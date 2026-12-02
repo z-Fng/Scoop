@@ -355,8 +355,8 @@ function unlink_current($versiondir) {
 
 # The caller links 'current' first, so $dir is the linked directory.
 function link_app($manifest, $dir, $original_dir, $persist_dir, $global, $architecture) {
-    New-ShimFromManifest $manifest $dir $global $architecture
-    create_startmenu_shortcuts $manifest $dir $global $architecture
+    New-ShimFromManifest $manifest $dir $global $architecture $original_dir $persist_dir
+    create_startmenu_shortcuts $manifest $dir $global $architecture $original_dir $persist_dir
     install_psmodule $manifest $dir $global
     env_set $manifest $global $architecture
     env_add_path $manifest $dir $persist_dir $global $architecture

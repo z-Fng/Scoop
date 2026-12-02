@@ -479,13 +479,49 @@ Describe 'shim names with wildcard characters' -Tag 'Scoop', 'Windows' {
         $null = [IO.Directory]::CreateDirectory($originalDir)
         [IO.File]::WriteAllText("$originalDir\scoop-bare-target.exe", '')
 
-        # New-ShimFromManifest reads $original_dir from the caller's scope, as create_startmenu_shortcuts does.
-        & {
-            $original_dir = $originalDir
-            New-ShimFromManifest @{ bin = 'scoop-bare-target.exe' } $dir $false $null
-        }
+        New-ShimFromManifest @{ bin = 'scoop-bare-target.exe' } $dir $false $null $originalDir
 
         Should-Invoke -CommandName New-Shim -Times 1 -ParameterFilter { $Path -eq "$originalDir\scoop-bare-target.exe" }
+    }
+
+    It 'shims a target with the $original_dir prefix from the version directory' {
+        Mock New-Shim {}
+
+        $dir = Join-Path $TestDrive 'prefix-current'
+        $originalDir = Join-Path $TestDrive 'prefix-1.0'
+        $null = [IO.Directory]::CreateDirectory($dir)
+        $null = [IO.Directory]::CreateDirectory($originalDir)
+        # the junction would expose the same file under $dir, the prefix must still pick the version directory
+        'prefix-app.exe', 'prefix-tool.exe' | ForEach-Object {
+            [IO.File]::WriteAllText("$dir\$_", '')
+            [IO.File]::WriteAllText("$originalDir\$_", '')
+        }
+
+        New-ShimFromManifest @{ bin = @('$original_dir\prefix-app.exe', @('$original_dir\prefix-tool.exe', 'tool', '--flag')) } $dir $false $null $originalDir
+
+        Should-Invoke -CommandName New-Shim -Times 1 -ParameterFilter { $Path -eq "$originalDir\prefix-app.exe" -and $Name -eq 'prefix-app' }
+        Should-Invoke -CommandName New-Shim -Times 1 -ParameterFilter { $Path -eq "$originalDir\prefix-tool.exe" -and $Name -eq 'tool' -and $Arg -eq '--flag' }
+    }
+
+    It 'expands the directories in the shim arguments from its parameters' {
+        Mock New-Shim {}
+
+        $dir = Join-Path $TestDrive 'args-current'
+        $null = [IO.Directory]::CreateDirectory($dir)
+        [IO.File]::WriteAllText("$dir\args-app.exe", '')
+
+        New-ShimFromManifest @{ bin = , @('args-app.exe', 'args-app', '$dir $original_dir $persist_dir') } $dir $false $null 'C:\v1' 'C:\persist'
+
+        Should-Invoke -CommandName New-Shim -Times 1 -ParameterFilter { $Arg -eq "$dir C:\v1 C:\persist" }
+    }
+
+    It 'removes a shim with the $original_dir prefix by its name' {
+        Mock Remove-Shim {}
+
+        Remove-ShimFromManifest 'prefix-app' @{ bin = @('$original_dir\prefix-app.exe', @('$original_dir\prefix-tool.exe', 'tool')) } $false $null
+
+        Should-Invoke -CommandName Remove-Shim -Times 1 -ParameterFilter { $Name -eq 'prefix-app' }
+        Should-Invoke -CommandName Remove-Shim -Times 1 -ParameterFilter { $Name -eq 'tool' }
     }
 
     It 'narrows the PATH lookup to applications and external scripts' {
